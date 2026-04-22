@@ -1,72 +1,75 @@
 // ============================================================
-// dialogflow.js — Dialogflow ES se baat karne ka code
-// Kaam: User ka message Dialogflow ko bhejna aur jawab lana
+// dialogflow.js — Dialogflow ES Integration
+// Handles sending user messages to Dialogflow and returning
+// the agent's response back to the caller.
 // ============================================================
 
 const dialogflow = require("@google-cloud/dialogflow");
 require("dotenv").config();
 
 // -----------------------------------------------------------
-// Dialogflow Session Client banana
-// Yeh Google Cloud se authenticate hota hai
+// Initialize the Dialogflow Sessions Client
+// Authentication is handled via Google Cloud credentials.
 //
-// IMPORTANT: .env file mein yeh 2 cheezein daalni hain:
-//   DIALOGFLOW_PROJECT_ID=tumhara-project-id
+// Required environment variables in .env:
+//   DIALOGFLOW_PROJECT_ID=your-project-id
 //   GOOGLE_APPLICATION_CREDENTIALS=./service-account.json
 // -----------------------------------------------------------
 const sessionClient = new dialogflow.SessionsClient();
 
 /**
- * detectIntent — User ka message Dialogflow ko bhejta hai
+ * detectIntent — Sends a user message to Dialogflow and returns the agent's reply.
  *
- * @param {string} sessionId  - Har user ki unique ID (conversation yaad rakhne ke liye)
- * @param {string} message    - User ne jo likha
- * @returns {string}          - Bot ka jawab
+ * Each session ID should be unique per user so Dialogflow can
+ * maintain conversation context across multiple turns.
+ *
+ * @param {string} sessionId  - Unique identifier for the user's session
+ * @param {string} message    - The message text submitted by the user
+ * @returns {Promise<string>} - The fulfillment text returned by the Dialogflow agent
  */
 async function detectIntent(sessionId, message) {
-  // Dialogflow project aur session ka path banana
   const projectId = process.env.DIALOGFLOW_PROJECT_ID;
 
   if (!projectId) {
     throw new Error(
-      "DIALOGFLOW_PROJECT_ID .env file mein set nahin hai!"
+      "DIALOGFLOW_PROJECT_ID is not defined in the environment variables."
     );
   }
 
-  // Session path format: projects/{project}/agent/sessions/{session}
+  // Construct the session path in the format Dialogflow expects:
+  // projects/{project}/agent/sessions/{session}
   const sessionPath = sessionClient.projectAgentSessionPath(
     projectId,
     sessionId
   );
 
   // -----------------------------------------------------------
-  // Request object banana jo Dialogflow ko bhejna hai
+  // Build the request payload for the Dialogflow API
   // -----------------------------------------------------------
   const request = {
     session: sessionPath,
     queryInput: {
       text: {
-        text: message,       // User ka message
-        languageCode: "en",  // Language (English)
+        text: message,       // Raw input from the user
+        languageCode: "en",  // Language code for intent matching
       },
     },
   };
 
   // -----------------------------------------------------------
-  // Dialogflow API call karo
+  // Send the request to Dialogflow and await the response
   // -----------------------------------------------------------
   const [response] = await sessionClient.detectIntent(request);
 
-  // Response se bot ka jawab nikalte hain
   const result = response.queryResult;
 
-  // Agar Dialogflow ne koi jawab diya
+  // Return the fulfillment text if the agent matched an intent
   if (result.fulfillmentText) {
     return result.fulfillmentText;
   }
 
-  // Agar koi jawab nahin mila (fallback)
-  return "Maafi chahta hoon, samajh nahin aaya. Kya aap dobara puch sakte hain?";
+  // Fallback response when no intent could be matched
+  return "I'm sorry, I didn't quite understand that. Could you please rephrase?";
 }
 
 module.exports = { detectIntent };
